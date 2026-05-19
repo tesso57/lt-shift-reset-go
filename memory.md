@@ -48,12 +48,43 @@ LT 当日、`go vet` や `go run` で実演する場合はこのデッドロッ�
 
 ## 進捗
 
-- [x] 軸の決定
+- [x] 軸の決定（LT として）
 - [x] 予習リスト作成（reading-list.md）
 - [x] 骨子・時間配分（outline.md）
 - [x] 原案 v1
 - [x] 自己レビュー
 - [x] 原案 v2（one-shot/multi-shot の正直な説明に書き直し）
 - [x] サンプルコードの手トレース検証
-- [ ] スライド化（tesso が実施）
-- [ ] 当日のリハーサル
+- [x] 原案 v3（panic→toolexecオチに振り直し）
+- [x] 原案 v4（スタック捕捉軸＋Adam Langley引用、ただし「panic書き換え」は技術的に空想寄り）
+- [x] **方針転換**: panic 書き換えではなく「Shift の評価文脈 E[□] を AST から取り出す」CPS 化に変更（docs/shift-reset-ast-transform.md）
+- [x] LT 原案を raw/ に退避（保存はしておく）
+- [x] MVP 実装: cmd/cctool, internal/transform, cc/, examples/basic, examples/sideeffect
+- [x] テスト 7 ケース通過、basic で 23、sideeffect で 205+sideA=1+sideB=2 を確認
+
+## 実装メモ（2026-05-19）
+
+### 動いた
+
+- `cc.Reset(func() T { return E[cc.Shift(...)] })` パターンの認識
+- `+` 二項演算ツリーを上向きに辿って評価文脈 `E[□]` を抽出
+- `Shift` より左の部分式を `__cctmpN` に hoist（副作用 1 回保証）
+- `Shift` 位置を `__cc_v` で置換した `__cc_k` を合成
+- `return shiftBody(__cc_k)` で締める
+
+### ハマった
+
+- AST 合成ノードにポジション情報がないと go/printer が改行を入れる
+  - go/format.Source も解決しない（元の位置を尊重するため）
+  - 解決: テスト側で `strings.Fields` 経由の whitespace 寛容比較に切替
+- printer 出力に紛れる余計な改行は実害なし（Go コードとしては合法）
+
+### MVP 対象外
+
+実装側で明示的にエラー化:
+- 複数 `cc.Shift` （MVP: exactly one）
+- `+` 以外の演算子
+- 単一 return 以外の body
+- 関数 lit の引数なし＋戻り値1個以外
+
+これらの拡張は後続イシュー化候補。
