@@ -64,7 +64,30 @@ go build -toolexec="$PWD/cctool" -o ./multi ./examples/multi
 ./multi            # => 240 (k(10)=90, k(20)=80, k(30)=70 を足し合わせ)
 ```
 
-## 書き換え結果を覗く
+## まとめてビルドして中間生成物を全部見る
+
+```bash
+./scripts/build-all.sh
+```
+
+cctool をビルドしてから、全 example について以下を `out/<example>/` 配下に並べる:
+
+| ファイル | 内容 |
+| --- | --- |
+| `01-source.go` | 元のソース |
+| `02-rewritten.go` | cctool 書き換え後（`go tool compile` に渡るもの） |
+| `03-asm.txt` | `go build -gcflags='-S -l'` の出力（アセンブリ） |
+| `04-bin` | 実行バイナリ |
+| `05-output.txt` | バイナリ実行時の標準出力 |
+
+```bash
+ls out/basic/
+# 01-source.go  02-rewritten.go  03-asm.txt  04-bin  05-output.txt
+diff out/basic/01-source.go out/basic/02-rewritten.go    # 書き換え前後の差分
+cat out/basic/05-output.txt                              # => 23
+```
+
+## 書き換え結果を 1 個だけ覗く
 
 `cctool` は環境変数を 2 つ見る:
 
@@ -120,7 +143,8 @@ func main() {
 │   ├── strings/main.go                    # string 連結 (Hello, World!)
 │   ├── multi/main.go                      # 100 - Shift、k を 3 回呼んで 240
 │   ├── excited/main.go                    # k(k(k(...))) で "!" が 3 個増える
-│   └── generator/main.go                  # Shift 本体のループで yield + back の対話を観察
+│   ├── generator/main.go                  # Shift 本体のループで yield + back の対話を観察
+│   └── prep/main.go                       # Shift より左の計算は 1 回だけ走る (hoist)
 └── raw/                                   # 旧 LT 原案などの調査素材
     ├── reading-list.md
     ├── lt-script-v4.md
