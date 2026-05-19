@@ -56,6 +56,46 @@ go build -toolexec="$PWD/cctool" -o ./basic ./examples/basic
 
 go build -toolexec="$PWD/cctool" -o ./sideeffect ./examples/sideeffect
 ./sideeffect       # x=205, sideA 1回, sideB 2回
+
+go build -toolexec="$PWD/cctool" -o ./strings ./examples/strings
+./strings          # => Hello, World!
+
+go build -toolexec="$PWD/cctool" -o ./multi ./examples/multi
+./multi            # => 240 (k(10)=90, k(20)=80, k(30)=70 を足し合わせ)
+```
+
+## 書き換え結果を覗く
+
+`cctool` は環境変数を 2 つ見る:
+
+| 変数 | 効果 |
+| --- | --- |
+| `CCTOOL_DUMP=<dir>` | 書き換え後の .go を `<dir>/<import-path>/<basename>` に保存 |
+| `CCTOOL_VERBOSE=1` | stderr に `cctool: rewrote <orig> → <temp> [dump=<dump>]` を出す |
+
+```bash
+rm -rf ./out
+CCTOOL_DUMP=./out CCTOOL_VERBOSE=1 \
+  go build -a -toolexec="$PWD/cctool" -o ./basic ./examples/basic
+cat ./out/github.com/tesso57/lt-shift-reset-go/examples/basic/main.go
+```
+
+`-a` は **ビルドキャッシュを無効化** するために重要。キャッシュが効いていると cctool が呼ばれず、書き換えが起きない。
+
+例: `examples/basic/main.go` → 書き換え後:
+
+```go
+func main() {
+    x := cc.Reset(func() int {
+        __cc_k := func(__cc_v int) int {
+            return 10 + __cc_v
+        }
+        return func(k func(int) int) int {
+            return k(1) + k(2)
+        }(__cc_k)
+    })
+    fmt.Println(x) // 23
+}
 ```
 
 ## ディレクトリ構成
@@ -76,7 +116,9 @@ go build -toolexec="$PWD/cctool" -o ./sideeffect ./examples/sideeffect
 │       └── transform_test.go
 ├── examples/
 │   ├── basic/main.go                      # 期待値 23
-│   └── sideeffect/main.go                 # 期待値 205, sideA=1回, sideB=2回
+│   ├── sideeffect/main.go                 # 期待値 205, sideA=1回, sideB=2回
+│   ├── strings/main.go                    # string 連結 (Hello, World!)
+│   └── multi/main.go                      # 100 - Shift、k を 3 回呼んで 240
 └── raw/                                   # 旧 LT 原案などの調査素材
     ├── reading-list.md
     ├── lt-script-v4.md
@@ -89,14 +131,15 @@ go build -toolexec="$PWD/cctool" -o ./sideeffect ./examples/sideeffect
 
 - `cc.Reset(func() T { return <expr> })` の単一 return 形のみ
 - `<expr>` 内に `cc.Shift(...)` がちょうど 1 個
-- `<expr>` は `+` の二項演算ツリーと `cc.Shift` のリーフのみ
+- `<expr>` は非短絡二項演算子 (`+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>`, `==`, `!=`, `<`, `>`, `<=`, `>=`) のツリーと `cc.Shift` のリーフのみ
+- 任意の型 `A`, `T`（int / string / 構造体など generic に対応）
 - 副作用は `Shift` より左にある部分式を一時変数に hoist
 
 ## 対象外（明示的に拒否）
 
 - 複数の `cc.Shift`
 - ネストした `cc.Reset`
-- `+` 以外の演算子
+- 短絡演算子 `&&` / `||`
 - `return` 以外の文中の `cc.Shift`
 - 制御構造（`if` / `for` / `switch` / `defer` / `go` / `select`）を跨ぐ `cc.Shift`
 

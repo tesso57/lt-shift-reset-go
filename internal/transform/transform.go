@@ -175,8 +175,8 @@ func transformReturnExpr(expr ast.Expr, returnType ast.Expr) ([]ast.Stmt, error)
 		if !ok {
 			return nil, fmt.Errorf("MVP: only BinaryExpr parents supported, got %T", parents[i])
 		}
-		if bin.Op != token.ADD {
-			return nil, fmt.Errorf("MVP: only + operator supported, got %s", bin.Op)
+		if !isSupportedBinaryOp(bin.Op) {
+			return nil, fmt.Errorf("MVP: operator %s is not supported", bin.Op)
 		}
 		var child ast.Node
 		if i == 0 {
@@ -307,6 +307,18 @@ func countShifts(root ast.Expr) int {
 func shouldHoist(e ast.Expr) bool {
 	switch e.(type) {
 	case *ast.BasicLit, *ast.Ident:
+		return false
+	}
+	return true
+}
+
+// isSupportedBinaryOp reports whether the binary operator can appear on the
+// path from cc.Shift up to the return root. Short-circuit operators (&&, ||)
+// are excluded because their right operand only evaluates conditionally,
+// which complicates how the continuation captures the surrounding context.
+func isSupportedBinaryOp(op token.Token) bool {
+	switch op {
+	case token.LAND, token.LOR:
 		return false
 	}
 	return true

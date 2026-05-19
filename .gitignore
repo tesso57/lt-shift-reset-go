@@ -1,4 +1,7 @@
 /cctool
 /basic
 /sideeffect
+/strings
+/multi
+/out/
 *.exe

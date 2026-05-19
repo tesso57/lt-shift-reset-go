@@ -148,22 +148,110 @@ func F() int { return 42 }
 	}
 }
 
-func TestUnsupportedOperator(t *testing.T) {
+func TestSubtraction(t *testing.T) {
 	src := `package main
 
 import "github.com/tesso57/lt-shift-reset-go/cc"
 
 func F() int {
 	return cc.Reset(func() int {
-		return 10 - cc.Shift(func(k func(int) int) int { return k(1) })
+		return 10 - cc.Shift(func(k func(int) int) int {
+			return k(3)
+		})
+	})
+}
+`
+	got, _, err := RewriteSource("x.go", []byte(src))
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	wantSubstr(t, string(got), "return 10 - __cc_v")
+}
+
+func TestMultiplication(t *testing.T) {
+	src := `package main
+
+import "github.com/tesso57/lt-shift-reset-go/cc"
+
+func F() int {
+	return cc.Reset(func() int {
+		return 5 * cc.Shift(func(k func(int) int) int {
+			return k(3)
+		})
+	})
+}
+`
+	got, _, err := RewriteSource("x.go", []byte(src))
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	wantSubstr(t, string(got), "return 5 * __cc_v")
+}
+
+func TestStringConcat(t *testing.T) {
+	src := `package main
+
+import "github.com/tesso57/lt-shift-reset-go/cc"
+
+func F() string {
+	return cc.Reset(func() string {
+		return "Hello, " + cc.Shift(func(k func(string) string) string {
+			return k("World")
+		})
+	})
+}
+`
+	got, _, err := RewriteSource("x.go", []byte(src))
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	s := string(got)
+	wantSubstr(t, s, "__cc_v string")
+	wantSubstr(t, s, `return "Hello, " + __cc_v`)
+}
+
+func TestMixedOperators(t *testing.T) {
+	src := `package main
+
+import "github.com/tesso57/lt-shift-reset-go/cc"
+
+func F() int {
+	return cc.Reset(func() int {
+		return 2*5 + cc.Shift(func(k func(int) int) int {
+			return k(3)
+		}) - 1
+	})
+}
+`
+	got, _, err := RewriteSource("x.go", []byte(src))
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	s := string(got)
+	// 2*5 sits left of the Shift inside the inner `+` and hoists to a tmp;
+	// `- 1` is right of the outer `-` so it stays in k's body.
+	wantSubstr(t, s, "__cctmp1 :=")
+	wantSubstr(t, s, "__cc_v - 1")
+}
+
+func TestShortCircuitRejected(t *testing.T) {
+	src := `package main
+
+import "github.com/tesso57/lt-shift-reset-go/cc"
+
+func F() bool {
+	return cc.Reset(func() bool {
+		return true && cc.Shift(func(k func(bool) bool) bool {
+			return k(true)
+		})
 	})
 }
 `
 	_, _, err := RewriteSource("x.go", []byte(src))
 	if err == nil {
-		t.Fatal("expected error for unsupported operator")
+		t.Fatal("expected error for && operator")
 	}
-	if !strings.Contains(err.Error(), "only + operator") {
+	if !strings.Contains(err.Error(), "not supported") {
 		t.Errorf("unexpected error: %v", err)
 	}
 }

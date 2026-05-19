@@ -3,6 +3,13 @@
 // cc.Reset / cc.Shift via package transform, and hands the rewritten files
 // to the underlying compiler. Other tools (link, asm, vet, ...) pass through
 // unchanged.
+//
+// Environment variables:
+//
+//	CCTOOL_DUMP=<dir>     If set, copies each rewritten .go file to
+//	                      <dir>/<import-path>/<file>.go for inspection.
+//	CCTOOL_VERBOSE=1      Logs each rewrite to stderr: "cctool: rewrote
+//	                      <orig> → <temp> [dump=<dump>]".
 package main
 
 import (
@@ -46,7 +53,14 @@ func main() {
 // on each, writes rewritten copies to a fresh temp dir, and substitutes
 // their paths back into args. Untouched files (no cc.* references) are
 // passed through unchanged.
+//
+// If CCTOOL_DUMP is set, rewritten files are also copied under
+// <dump>/<import-path>/<basename> for inspection.
 func rewriteCompileArgs(args []string) ([]string, error) {
+	dump := os.Getenv("CCTOOL_DUMP")
+	verbose := os.Getenv("CCTOOL_VERBOSE") != ""
+	importPath := os.Getenv("TOOLEXEC_IMPORTPATH")
+
 	out := append([]string(nil), args...)
 	var workDir string
 	for i, a := range out {
@@ -71,6 +85,28 @@ func rewriteCompileArgs(args []string) ([]string, error) {
 			return nil, err
 		}
 		out[i] = newPath
+
+		var dumpPath string
+		if dump != "" {
+			pkgDir := dump
+			if importPath != "" {
+				pkgDir = filepath.Join(dump, filepath.FromSlash(importPath))
+			}
+			if err := os.MkdirAll(pkgDir, 0o755); err != nil {
+				return nil, fmt.Errorf("CCTOOL_DUMP mkdir: %w", err)
+			}
+			dumpPath = filepath.Join(pkgDir, filepath.Base(a))
+			if err := os.WriteFile(dumpPath, rewritten, 0o644); err != nil {
+				return nil, fmt.Errorf("CCTOOL_DUMP write: %w", err)
+			}
+		}
+		if verbose {
+			if dumpPath != "" {
+				fmt.Fprintf(os.Stderr, "cctool: rewrote %s → %s [dump=%s]\n", a, newPath, dumpPath)
+			} else {
+				fmt.Fprintf(os.Stderr, "cctool: rewrote %s → %s\n", a, newPath)
+			}
+		}
 	}
 	return out, nil
 }
