@@ -118,7 +118,8 @@ func main() {
 │   ├── basic/main.go                      # 期待値 23
 │   ├── sideeffect/main.go                 # 期待値 205, sideA=1回, sideB=2回
 │   ├── strings/main.go                    # string 連結 (Hello, World!)
-│   └── multi/main.go                      # 100 - Shift、k を 3 回呼んで 240
+│   ├── multi/main.go                      # 100 - Shift、k を 3 回呼んで 240
+│   └── excited/main.go                    # k(k(k(...))) で "!" が 3 個増える
 └── raw/                                   # 旧 LT 原案などの調査素材
     ├── reading-list.md
     ├── lt-script-v4.md
